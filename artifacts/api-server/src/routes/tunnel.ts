@@ -118,7 +118,7 @@ router.get("/tunnel/info", (_req: Request, res: Response) => {
       uptimeSeconds: Math.floor((Date.now() - stats.startedAt) / 1000),
     },
     frameTypes: Object.keys(FRAME_TYPE),
-    tunnelKey: TUNNEL_KEY.substring(0, 8) + "..." + TUNNEL_KEY.substring(TUNNEL_KEY.length - 4),
+    tunnelKeyConfigured: !!process.env.TUNNEL_SECRET,
   });
 });
 
