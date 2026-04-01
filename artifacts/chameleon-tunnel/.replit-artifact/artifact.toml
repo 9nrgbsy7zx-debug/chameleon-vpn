@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/chameleon-tunnel/"
+title = "Chameleon Tunnel"
+version = "1.0.0"
+id = "artifacts/chameleon-tunnel"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/chameleon-tunnel/" ]
+localPort = 18515
+
+[services.development]
+run = "pnpm --filter @workspace/chameleon-tunnel run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/chameleon-tunnel", "run", "build" ]
+publicDir = "artifacts/chameleon-tunnel/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "18515"
+BASE_PATH = "/chameleon-tunnel/"

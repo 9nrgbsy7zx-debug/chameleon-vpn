@@ -91,6 +91,27 @@ Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used b
 
 Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
 
+### `artifacts/chameleon-tunnel` (`@workspace/chameleon-tunnel`)
+
+React + Vite frontend dashboard for the Chameleon Tunnel anti-DPI protocol. Displays protocol architecture, live encoding demos, traffic analysis, WebSocket tunnel testing interface, and DPI resistance comparison.
+
+- Entry: `src/App.tsx` — routes via wouter
+- Pages: `src/pages/home.tsx` — main dashboard with 5 tabs (Architecture, Demo, Traffic, WebSocket, vs DPI)
+- Tunnel client: `src/lib/tunnel-client.ts` — browser-side frame encoder/decoder matching server protocol
+- Vite proxy: proxies `/api` to API server (port 8080) for backend communication
+- Port: 18515, preview path: `/chameleon-tunnel/`
+
+### Chameleon Tunnel Protocol (in `artifacts/api-server/src/routes/tunnel.ts`)
+
+Custom anti-DPI tunneling protocol over WebSocket. Features:
+- Per-frame XOR obfuscation with random 12-byte nonce + SHA256 key derivation
+- Random padding (0-1024 bytes) per frame to prevent size-based fingerprinting
+- Timing jitter (0-100ms) to prevent timing analysis
+- NOISE frames mixed with DATA to obscure traffic patterns
+- Frame types: AUTH, AUTH_OK, AUTH_FAIL, DATA, PING, PONG, NOISE, CLOSE
+- WebSocket server on `/api/tunnel/ws` with key-based authentication
+- REST endpoints: `/api/tunnel/info`, `/api/tunnel/demo`, `/api/tunnel/traffic-sample`
+
 ### `scripts` (`@workspace/scripts`)
 
 Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.
