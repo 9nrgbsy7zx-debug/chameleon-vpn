@@ -112,6 +112,19 @@ Custom anti-DPI tunneling protocol over WebSocket. Features:
 - WebSocket server on `/api/tunnel/ws` with key-based authentication
 - REST endpoints: `/api/tunnel/info`, `/api/tunnel/demo`, `/api/tunnel/traffic-sample`
 
+### `artifacts/chameleon-vpn` (`@workspace/chameleon-vpn`)
+
+Expo React Native mobile VPN client app. Dark-themed UI inspired by NordVPN/Mullvad with Chameleon Core protocol branding.
+
+- 3 tabs: Connect (main VPN screen), Servers (server list), Settings (anti-DPI toggles)
+- VpnContext: manages connection state, server selection, traffic stats, obfuscation settings
+- ConnectButton: animated connect/disconnect with pulse/spin animations during transitions
+- StatsBar: live upload/download/duration counters when connected
+- ServerCard: server list items with ping/load indicators
+- SettingsToggle: toggle switches for XOR obfuscation, random padding, timing jitter
+- Uses AsyncStorage for persistent settings
+- Port: 18720 (Expo dev server), preview via Expo Go QR or web at Expo domain
+
 ### `scripts` (`@workspace/scripts`)
 
 Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.

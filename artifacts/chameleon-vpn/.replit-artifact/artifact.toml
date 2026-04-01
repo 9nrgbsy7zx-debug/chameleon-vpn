@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/chameleon-vpn/"
+title = "Chameleon VPN"
+version = "1.0.0"
+id = "artifacts/chameleon-vpn"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+name = "expo"
+paths = [ "/chameleon-vpn/" ]
+localPort = 18720
+
+[services.development]
+run = "pnpm --filter @workspace/chameleon-vpn run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/chameleon-vpn", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/chameleon-vpn", "run", "serve" ]
+
+[services.env]
+PORT = "18720"
+BASE_PATH = "/chameleon-vpn/"
