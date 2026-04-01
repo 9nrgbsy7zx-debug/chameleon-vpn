@@ -119,6 +119,7 @@ router.get("/tunnel/info", (_req: Request, res: Response) => {
     },
     frameTypes: Object.keys(FRAME_TYPE),
     tunnelKeyConfigured: !!process.env.TUNNEL_SECRET,
+    demoKey: process.env.NODE_ENV === "production" ? undefined : TUNNEL_KEY,
   });
 });
 

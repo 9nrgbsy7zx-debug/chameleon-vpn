@@ -21,7 +21,8 @@ interface TunnelInfo {
     uptimeSeconds: number;
   };
   frameTypes: string[];
-  tunnelKey: string;
+  tunnelKeyConfigured: boolean;
+  demoKey?: string;
 }
 
 interface DemoResult {
@@ -71,7 +72,10 @@ export default function Home() {
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
-    fetch(`${API_BASE}/tunnel/info`).then(r => r.json()).then(setInfo).catch(() => {});
+    fetch(`${API_BASE}/tunnel/info`).then(r => r.json()).then((data: TunnelInfo) => {
+      setInfo(data);
+      if (data.demoKey) setTunnelKey(data.demoKey);
+    }).catch(() => {});
   }, []);
 
   const loadDemo = () => {
