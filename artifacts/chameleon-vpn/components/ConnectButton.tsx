@@ -13,8 +13,10 @@ function getStatusLabel(status: ConnectionStatus): string {
   switch (status) {
     case "disconnected": return "Tap to Connect";
     case "connecting": return "Connecting...";
-    case "connected": return "Connected";
+    case "authenticating": return "Authenticating...";
+    case "connected": return "Protected";
     case "disconnecting": return "Disconnecting...";
+    case "error": return "Tap to Retry";
   }
 }
 
@@ -23,12 +25,12 @@ export function ConnectButton() {
   const { status, connect, disconnect } = useVpn();
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
-
-  const isConnected = status === "connected";
-  const isTransitioning = status === "connecting" || status === "disconnecting";
-
   const pulseLoop = useRef<Animated.CompositeAnimation | null>(null);
   const rotateLoop = useRef<Animated.CompositeAnimation | null>(null);
+
+  const isConnected = status === "connected";
+  const isError = status === "error";
+  const isTransitioning = status === "connecting" || status === "disconnecting" || status === "authenticating";
 
   useEffect(() => {
     if (isTransitioning) {
@@ -61,12 +63,28 @@ export function ConnectButton() {
 
   const handlePress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    if (status === "disconnected") connect();
+    if (status === "disconnected" || status === "error") connect();
     else if (status === "connected") disconnect();
   };
 
-  const buttonColor = isConnected ? colors.primary : isTransitioning ? "#FFA500" : colors.border;
-  const ringColor = isConnected ? colors.primary + "40" : isTransitioning ? "#FFA50040" : colors.border + "20";
+  const buttonColor = isConnected
+    ? colors.primary
+    : isError
+    ? colors.destructive
+    : isTransitioning
+    ? "#FFA500"
+    : colors.border;
+
+  const ringColor = isConnected
+    ? colors.primary + "40"
+    : isError
+    ? colors.destructive + "40"
+    : isTransitioning
+    ? "#FFA50040"
+    : colors.border + "20";
+
+  const iconName = isConnected ? "shield" : isError ? "alert-circle" : "power";
+  const iconColor = isConnected ? colors.primaryForeground : isError ? "#FFFFFF" : "#E8E8E8";
 
   const spin = rotateAnim.interpolate({
     inputRange: [0, 1],
@@ -78,21 +96,14 @@ export function ConnectButton() {
       <Animated.View
         style={[
           styles.ring,
-          {
-            borderColor: ringColor,
-            transform: [{ scale: pulseAnim }],
-          },
+          { borderColor: ringColor, transform: [{ scale: pulseAnim }] },
         ]}
       />
       {isTransitioning && (
         <Animated.View
           style={[
             styles.spinnerRing,
-            {
-              borderColor: "transparent",
-              borderTopColor: "#FFA500",
-              transform: [{ rotate: spin }],
-            },
+            { borderColor: "transparent", borderTopColor: "#FFA500", transform: [{ rotate: spin }] },
           ]}
         />
       )}
@@ -108,13 +119,9 @@ export function ConnectButton() {
           },
         ]}
       >
-        <Feather
-          name={isConnected ? "shield" : "power"}
-          size={48}
-          color={isConnected ? colors.primaryForeground : "#E8E8E8"}
-        />
+        <Feather name={iconName} size={48} color={iconColor} />
       </Pressable>
-      <Text style={[styles.statusText, { color: isConnected ? colors.primary : colors.mutedForeground }]}>
+      <Text style={[styles.statusText, { color: isConnected ? colors.primary : isError ? colors.destructive : colors.mutedForeground }]}>
         {getStatusLabel(status)}
       </Text>
     </View>

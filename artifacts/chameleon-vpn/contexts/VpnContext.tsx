@@ -1,7 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { ChameleonEngine, EngineConfig, EngineStats, EngineStatus } from "@/lib/chameleon-engine";
 
-export type ConnectionStatus = "disconnected" | "connecting" | "connected" | "disconnecting";
+export type ConnectionStatus = "disconnected" | "connecting" | "authenticating" | "connected" | "disconnecting" | "error";
 
 export interface ServerInfo {
   id: string;
@@ -13,21 +14,36 @@ export interface ServerInfo {
   load: number;
 }
 
+export interface LogEntry {
+  id: string;
+  time: number;
+  level: "info" | "warn" | "error" | "debug";
+  message: string;
+}
+
 interface VpnContextType {
   status: ConnectionStatus;
+  errorMessage: string | null;
   selectedServer: ServerInfo | null;
   setSelectedServer: (server: ServerInfo) => void;
   connect: () => void;
   disconnect: () => void;
-  bytesUp: number;
-  bytesDown: number;
-  connectedSince: number | null;
+  stats: EngineStats;
   obfuscationEnabled: boolean;
   setObfuscationEnabled: (v: boolean) => void;
   paddingEnabled: boolean;
   setPaddingEnabled: (v: boolean) => void;
   jitterEnabled: boolean;
   setJitterEnabled: (v: boolean) => void;
+  noiseEnabled: boolean;
+  setNoiseEnabled: (v: boolean) => void;
+  tunnelKey: string;
+  setTunnelKey: (v: string) => void;
+  customServerUrl: string;
+  setCustomServerUrl: (v: string) => void;
+  logs: LogEntry[];
+  clearLogs: () => void;
+  sendTestData: (text: string) => void;
 }
 
 const VpnContext = createContext<VpnContextType>({} as VpnContextType);
@@ -45,113 +61,199 @@ const SERVERS: ServerInfo[] = [
 
 export { SERVERS };
 
+const DEFAULT_STATS: EngineStats = {
+  bytesUp: 0,
+  bytesDown: 0,
+  framesUp: 0,
+  framesDown: 0,
+  noiseFramesSent: 0,
+  noiseFramesReceived: 0,
+  latencyMs: 0,
+  connectedAt: null,
+  sessionId: null,
+};
+
 export function VpnProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<ConnectionStatus>("disconnected");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedServer, setSelectedServerState] = useState<ServerInfo | null>(SERVERS[0]);
-  const [bytesUp, setBytesUp] = useState(0);
-  const [bytesDown, setBytesDown] = useState(0);
-  const [connectedSince, setConnectedSince] = useState<number | null>(null);
-  const [obfuscationEnabled, setObfuscationEnabled] = useState(true);
-  const [paddingEnabled, setPaddingEnabled] = useState(true);
-  const [jitterEnabled, setJitterEnabled] = useState(true);
-  const trafficInterval = useRef<ReturnType<typeof setInterval> | null>(null);
-  const connectTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const disconnectTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [stats, setStats] = useState<EngineStats>(DEFAULT_STATS);
+  const [obfuscationEnabled, setObfuscationState] = useState(true);
+  const [paddingEnabled, setPaddingState] = useState(true);
+  const [jitterEnabled, setJitterState] = useState(true);
+  const [noiseEnabled, setNoiseState] = useState(true);
+  const [tunnelKey, setTunnelKeyState] = useState("");
+  const [customServerUrl, setCustomServerUrlState] = useState("");
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const engineRef = useRef<ChameleonEngine | null>(null);
+  const logIdCounter = useRef(0);
 
   useEffect(() => {
+    const loadSettings = async () => {
+      const [serverId, obf, pad, jit, noise, key, url] = await Promise.all([
+        AsyncStorage.getItem("selectedServerId"),
+        AsyncStorage.getItem("obfuscation"),
+        AsyncStorage.getItem("padding"),
+        AsyncStorage.getItem("jitter"),
+        AsyncStorage.getItem("noise"),
+        AsyncStorage.getItem("tunnelKey"),
+        AsyncStorage.getItem("customServerUrl"),
+      ]);
+      if (serverId) {
+        const s = SERVERS.find((srv) => srv.id === serverId);
+        if (s) setSelectedServerState(s);
+      }
+      if (obf !== null) setObfuscationState(obf === "true");
+      if (pad !== null) setPaddingState(pad === "true");
+      if (jit !== null) setJitterState(jit === "true");
+      if (noise !== null) setNoiseState(noise === "true");
+      if (key) setTunnelKeyState(key);
+      if (url) setCustomServerUrlState(url);
+    };
+    loadSettings();
+
     return () => {
-      if (trafficInterval.current) clearInterval(trafficInterval.current);
-      if (connectTimeout.current) clearTimeout(connectTimeout.current);
-      if (disconnectTimeout.current) clearTimeout(disconnectTimeout.current);
+      engineRef.current?.destroy();
     };
   }, []);
 
-  useEffect(() => {
-    AsyncStorage.getItem("selectedServerId").then((id) => {
-      if (id) {
-        const s = SERVERS.find((srv) => srv.id === id);
-        if (s) setSelectedServerState(s);
-      }
-    });
-    AsyncStorage.getItem("obfuscation").then((v) => {
-      if (v !== null) setObfuscationEnabled(v === "true");
-    });
-    AsyncStorage.getItem("padding").then((v) => {
-      if (v !== null) setPaddingEnabled(v === "true");
-    });
-    AsyncStorage.getItem("jitter").then((v) => {
-      if (v !== null) setJitterEnabled(v === "true");
-    });
+  const addLog = useCallback((level: "info" | "warn" | "error" | "debug", message: string) => {
+    logIdCounter.current++;
+    const entry: LogEntry = {
+      id: String(logIdCounter.current),
+      time: Date.now(),
+      level,
+      message,
+    };
+    setLogs((prev) => [entry, ...prev].slice(0, 200));
   }, []);
+
+  const clearLogs = useCallback(() => setLogs([]), []);
 
   const setSelectedServer = useCallback((server: ServerInfo) => {
     setSelectedServerState(server);
     AsyncStorage.setItem("selectedServerId", server.id);
   }, []);
 
-  const handleObfuscation = useCallback((v: boolean) => {
-    setObfuscationEnabled(v);
-    AsyncStorage.setItem("obfuscation", String(v));
+  const saveSetting = (k: string, v: string) => AsyncStorage.setItem(k, v);
+
+  const setObfuscationEnabled = useCallback((v: boolean) => {
+    setObfuscationState(v); saveSetting("obfuscation", String(v));
+    engineRef.current?.updateConfig({ obfuscation: v });
+  }, []);
+  const setPaddingEnabled = useCallback((v: boolean) => {
+    setPaddingState(v); saveSetting("padding", String(v));
+    engineRef.current?.updateConfig({ padding: v });
+  }, []);
+  const setJitterEnabled = useCallback((v: boolean) => {
+    setJitterState(v); saveSetting("jitter", String(v));
+    engineRef.current?.updateConfig({ jitter: v });
+  }, []);
+  const setNoiseEnabled = useCallback((v: boolean) => {
+    setNoiseState(v); saveSetting("noise", String(v));
+    engineRef.current?.updateConfig({ noiseEnabled: v });
+  }, []);
+  const setTunnelKey = useCallback((v: string) => {
+    setTunnelKeyState(v); saveSetting("tunnelKey", v);
+  }, []);
+  const setCustomServerUrl = useCallback((v: string) => {
+    setCustomServerUrlState(v); saveSetting("customServerUrl", v);
   }, []);
 
-  const handlePadding = useCallback((v: boolean) => {
-    setPaddingEnabled(v);
-    AsyncStorage.setItem("padding", String(v));
-  }, []);
-
-  const handleJitter = useCallback((v: boolean) => {
-    setJitterEnabled(v);
-    AsyncStorage.setItem("jitter", String(v));
-  }, []);
+  const mapStatus = (s: EngineStatus): ConnectionStatus => {
+    switch (s) {
+      case "idle": return "disconnected";
+      case "connecting": return "connecting";
+      case "authenticating": return "authenticating";
+      case "connected": return "connected";
+      case "disconnecting": return "disconnecting";
+      case "error": return "error";
+    }
+  };
 
   const connect = useCallback(() => {
-    if (status !== "disconnected") return;
-    setStatus("connecting");
-    setBytesUp(0);
-    setBytesDown(0);
+    if (status !== "disconnected" && status !== "error") return;
 
-    connectTimeout.current = setTimeout(() => {
-      connectTimeout.current = null;
-      setStatus("connected");
-      setConnectedSince(Date.now());
-      trafficInterval.current = setInterval(() => {
-        setBytesUp((prev) => prev + Math.floor(Math.random() * 50000) + 10000);
-        setBytesDown((prev) => prev + Math.floor(Math.random() * 200000) + 50000);
-      }, 1000);
-    }, 1500 + Math.random() * 1000);
-  }, [status]);
+    if (!tunnelKey) {
+      setErrorMessage("Set tunnel key in Settings first");
+      addLog("error", "No tunnel key configured");
+      return;
+    }
+
+    const serverUrl = customServerUrl || `wss://${selectedServer?.city.toLowerCase().replace(/\s/g, "")}.chameleon.vpn/ws`;
+
+    const config: EngineConfig = {
+      serverUrl,
+      tunnelKey,
+      obfuscation: obfuscationEnabled,
+      padding: paddingEnabled,
+      jitter: jitterEnabled,
+      noiseEnabled,
+      pingInterval: 15000,
+      noiseInterval: 2000,
+    };
+
+    if (engineRef.current) {
+      engineRef.current.destroy();
+    }
+
+    const engine = new ChameleonEngine(config);
+    engineRef.current = engine;
+
+    engine.setStatusListener((s, err) => {
+      setStatus(mapStatus(s));
+      if (err) setErrorMessage(err);
+      else setErrorMessage(null);
+    });
+
+    engine.setStatsListener((s) => {
+      setStats(s);
+    });
+
+    engine.setLogListener((level, message) => {
+      addLog(level, message);
+    });
+
+    addLog("info", `Connecting to ${serverUrl}...`);
+    engine.connect();
+  }, [status, tunnelKey, customServerUrl, selectedServer, obfuscationEnabled, paddingEnabled, jitterEnabled, noiseEnabled, addLog]);
 
   const disconnect = useCallback(() => {
-    if (status !== "connected") return;
-    setStatus("disconnecting");
-    if (trafficInterval.current) {
-      clearInterval(trafficInterval.current);
-      trafficInterval.current = null;
-    }
-    disconnectTimeout.current = setTimeout(() => {
-      disconnectTimeout.current = null;
-      setStatus("disconnected");
-      setConnectedSince(null);
-    }, 800);
-  }, [status]);
+    if (!engineRef.current) return;
+    engineRef.current.disconnect();
+  }, []);
+
+  const sendTestData = useCallback((text: string) => {
+    if (!engineRef.current) return;
+    engineRef.current.sendData(text);
+    addLog("info", `Sent test data: ${text}`);
+  }, [addLog]);
 
   return (
     <VpnContext.Provider
       value={{
         status,
+        errorMessage,
         selectedServer,
         setSelectedServer,
         connect,
         disconnect,
-        bytesUp,
-        bytesDown,
-        connectedSince,
+        stats,
         obfuscationEnabled,
-        setObfuscationEnabled: handleObfuscation,
+        setObfuscationEnabled,
         paddingEnabled,
-        setPaddingEnabled: handlePadding,
+        setPaddingEnabled,
         jitterEnabled,
-        setJitterEnabled: handleJitter,
+        setJitterEnabled,
+        noiseEnabled,
+        setNoiseEnabled,
+        tunnelKey,
+        setTunnelKey,
+        customServerUrl,
+        setCustomServerUrl,
+        logs,
+        clearLogs,
+        sendTestData,
       }}
     >
       {children}

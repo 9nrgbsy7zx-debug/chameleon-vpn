@@ -13,9 +13,9 @@ export default function HomeScreen() {
   const colors = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { selectedServer, status, obfuscationEnabled, paddingEnabled, jitterEnabled } = useVpn();
+  const { selectedServer, status, errorMessage, paddingEnabled, jitterEnabled, noiseEnabled, tunnelKey } = useVpn();
 
-  const activeFeatures = [obfuscationEnabled, paddingEnabled, jitterEnabled].filter(Boolean).length;
+  const activeFeatures = 1 + [paddingEnabled, jitterEnabled, noiseEnabled].filter(Boolean).length;
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   return (
@@ -23,12 +23,29 @@ export default function HomeScreen() {
       <View style={[styles.header, { paddingTop: topPad + 8 }]}>
         <Text style={[styles.logo, { color: colors.primary }]}>Chameleon</Text>
         <View style={[styles.protocolBadge, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={[styles.dot, { backgroundColor: colors.primary }]} />
+          <View style={[styles.dot, { backgroundColor: status === "connected" ? colors.primary : status === "error" ? colors.destructive : colors.mutedForeground }]} />
           <Text style={[styles.protocolText, { color: colors.mutedForeground }]}>
-            Chameleon Core
+            Core v1
           </Text>
         </View>
       </View>
+
+      {!tunnelKey && (
+        <Pressable
+          onPress={() => router.push("/(tabs)/settings")}
+          style={[styles.warningBanner, { backgroundColor: "#FFA50015", borderColor: "#FFA50040" }]}
+        >
+          <Feather name="alert-triangle" size={16} color="#FFA500" />
+          <Text style={[styles.warningText, { color: "#FFA500" }]}>Set tunnel key in Settings to connect</Text>
+        </Pressable>
+      )}
+
+      {status === "error" && errorMessage && (
+        <View style={[styles.warningBanner, { backgroundColor: colors.destructive + "15", borderColor: colors.destructive + "40" }]}>
+          <Feather name="x-circle" size={16} color={colors.destructive} />
+          <Text style={[styles.warningText, { color: colors.destructive }]}>{errorMessage}</Text>
+        </View>
+      )}
 
       <View style={styles.centerContent}>
         <ConnectButton />
@@ -55,7 +72,7 @@ export default function HomeScreen() {
       <View style={[styles.featuresRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <Feather name="shield" size={16} color={colors.primary} />
         <Text style={[styles.featuresText, { color: colors.mutedForeground }]}>
-          {activeFeatures}/3 anti-DPI features active
+          {activeFeatures}/4 anti-DPI features active
         </Text>
       </View>
     </View>
@@ -71,7 +88,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 20,
-    paddingTop: 8,
   },
   logo: {
     fontSize: 22,
@@ -94,6 +110,21 @@ const styles = StyleSheet.create({
   protocolText: {
     fontSize: 12,
     fontFamily: "Inter_500Medium",
+  },
+  warningBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginHorizontal: 20,
+    marginTop: 10,
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    gap: 8,
+  },
+  warningText: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    flex: 1,
   },
   centerContent: {
     flex: 1,

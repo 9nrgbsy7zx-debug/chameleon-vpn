@@ -19,6 +19,10 @@ function NativeTabLayout() {
         <Icon sf={{ default: "globe", selected: "globe" }} />
         <Label>Servers</Label>
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="logs">
+        <Icon sf={{ default: "terminal", selected: "terminal.fill" }} />
+        <Label>Logs</Label>
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="settings">
         <Icon sf={{ default: "gearshape", selected: "gearshape.fill" }} />
         <Label>Settings</Label>
@@ -29,8 +33,7 @@ function NativeTabLayout() {
 
 function ClassicTabLayout() {
   const colors = useColors();
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === "dark";
+  const isDark = true;
   const isIOS = Platform.OS === "ios";
   const isWeb = Platform.OS === "web";
 
@@ -89,6 +92,13 @@ function ClassicTabLayout() {
         options={{
           title: "Servers",
           tabBarIcon: ({ color }) => <Feather name="globe" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="logs"
+        options={{
+          title: "Logs",
+          tabBarIcon: ({ color }) => <Feather name="terminal" size={22} color={color} />,
         }}
       />
       <Tabs.Screen

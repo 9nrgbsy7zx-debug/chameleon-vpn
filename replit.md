@@ -116,12 +116,18 @@ Custom anti-DPI tunneling protocol over WebSocket. Features:
 
 Expo React Native mobile VPN client app. Dark-themed UI inspired by NordVPN/Mullvad with Chameleon Core protocol branding.
 
-- 3 tabs: Connect (main VPN screen), Servers (server list), Settings (anti-DPI toggles)
-- VpnContext: manages connection state, server selection, traffic stats, obfuscation settings
-- ConnectButton: animated connect/disconnect with pulse/spin animations during transitions
-- StatsBar: live upload/download/duration counters when connected
-- ServerCard: server list items with ping/load indicators
-- SettingsToggle: toggle switches for XOR obfuscation, random padding, timing jitter
+- 4 tabs: Connect (main VPN screen), Servers (server list), Logs (engine log viewer), Settings (server config + anti-DPI toggles)
+- **ChameleonEngine** (`lib/chameleon-engine.ts`): Real WebSocket tunnel protocol engine
+  - Full protocol: AUTH handshake, DATA, PING/PONG keepalive, NOISE frames, CLOSE
+  - Per-frame XOR obfuscation with SHA-256 nonce key derivation
+  - Random padding (0-1024 bytes per frame)
+  - Timing jitter (0-100ms random delays)
+  - NOISE frame generation to mask traffic patterns
+  - Auto-reconnect (3 attempts)
+  - Real-time stats tracking (bytes, frames, latency, noise count)
+- VpnContext: wraps ChameleonEngine, manages connection lifecycle, settings persistence
+- Settings: Tunnel Key + Server URL configuration, 4 anti-DPI toggles (XOR, padding, jitter, noise)
+- Logs tab: real-time engine log viewer with test data sending
 - Uses AsyncStorage for persistent settings
 - Port: 18720 (Expo dev server), preview via Expo Go QR or web at Expo domain
 
