@@ -196,6 +196,7 @@ export default function Home() {
         <nav className="flex justify-center gap-2 mb-8">
           {[
             { id: "overview", label: "Архитектура" },
+            { id: "config", label: "Конфиг генератор" },
             { id: "demo", label: "Демо кодирования" },
             { id: "traffic", label: "Анализ трафика" },
             { id: "websocket", label: "WebSocket тест" },
@@ -221,6 +222,7 @@ export default function Home() {
 
         <div className="space-y-6">
           {activeTab === "overview" && <OverviewTab info={info} />}
+          {activeTab === "config" && <ConfigTab />}
           {activeTab === "demo" && <DemoTab demo={demo} onReload={loadDemo} />}
           {activeTab === "traffic" && <TrafficTab traffic={traffic} onReload={loadTraffic} />}
           {activeTab === "websocket" && (
@@ -548,6 +550,152 @@ function WebSocketTab({
             3. Exchange DATA
           </div>
         </div>
+      </Card>
+    </div>
+  );
+}
+
+function ConfigTab() {
+  const [domain, setDomain] = useState("example.com");
+  const [port, setPort] = useState("443");
+  const [wsPath, setWsPath] = useState("/ws-" + Math.random().toString(36).substring(2, 10));
+  const [vlessUuid, setVlessUuid] = useState(crypto.randomUUID());
+  const [copied, setCopied] = useState("");
+
+  const hiddifyUrl = `vless://${vlessUuid}@${domain}:${port}?type=ws&security=tls&path=${encodeURIComponent(wsPath)}&host=${domain}&sni=${domain}&alpn=h2,http/1.1&fp=chrome#Chameleon-${domain}`;
+
+  const clashConfig = `proxies:
+  - name: "Chameleon-${domain}"
+    type: vless
+    server: ${domain}
+    port: ${port}
+    uuid: ${vlessUuid}
+    network: ws
+    tls: true
+    udp: true
+    ws-opts:
+      path: "${wsPath}"
+      headers:
+        Host: ${domain}
+    client-fingerprint: chrome
+    skip-cert-verify: false`;
+
+  const xrayConfig = JSON.stringify({
+    log: { loglevel: "warning" },
+    inbounds: [{
+      listen: "127.0.0.1",
+      port: 10001,
+      protocol: "vless",
+      settings: { clients: [{ id: vlessUuid, flow: "" }], decryption: "none" },
+      streamSettings: { network: "ws", wsSettings: { path: wsPath } },
+    }],
+    outbounds: [{ protocol: "freedom", tag: "direct" }],
+  }, null, 2);
+
+  const installCmd = `curl -sL https://raw.githubusercontent.com/your-repo/chameleon/main/install.sh | bash -s ${domain}`;
+
+  const copyToClipboard = (text: string, label: string) => {
+    navigator.clipboard.writeText(text);
+    setCopied(label);
+    setTimeout(() => setCopied(""), 2000);
+  };
+
+  return (
+    <div className="space-y-6">
+      <Card title="Настройки сервера">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Домен</label>
+            <input value={domain} onChange={e => setDomain(e.target.value)} className="w-full bg-black/30 rounded px-3 py-2 text-sm font-mono text-gray-200 outline-none border border-gray-700 focus:border-emerald-500/50" />
+          </div>
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Порт</label>
+            <input value={port} onChange={e => setPort(e.target.value)} className="w-full bg-black/30 rounded px-3 py-2 text-sm font-mono text-gray-200 outline-none border border-gray-700 focus:border-emerald-500/50" />
+          </div>
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">WS Path</label>
+            <input value={wsPath} onChange={e => setWsPath(e.target.value)} className="w-full bg-black/30 rounded px-3 py-2 text-sm font-mono text-gray-200 outline-none border border-gray-700 focus:border-emerald-500/50" />
+          </div>
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">VLESS UUID</label>
+            <div className="flex gap-1">
+              <input value={vlessUuid} onChange={e => setVlessUuid(e.target.value)} className="flex-1 bg-black/30 rounded px-3 py-2 text-sm font-mono text-gray-200 outline-none border border-gray-700 focus:border-emerald-500/50 min-w-0" />
+              <button onClick={() => setVlessUuid(crypto.randomUUID())} className="px-2 py-1 bg-gray-700 rounded text-xs text-gray-300 hover:bg-gray-600 flex-shrink-0">New</button>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <Card title="Hiddify / v2rayNG / NekoBox">
+        <p className="text-sm text-gray-400 mb-3">Скопируй VLESS-ссылку и вставь в приложение через "Добавить сервер из буфера обмена"</p>
+        <div className="bg-black/40 rounded-lg p-4 font-mono text-xs text-emerald-400 break-all select-all">
+          {hiddifyUrl}
+        </div>
+        <button
+          onClick={() => copyToClipboard(hiddifyUrl, "hiddify")}
+          className={`mt-3 px-4 py-2 rounded-lg text-sm transition-colors ${copied === "hiddify" ? "bg-emerald-500 text-white" : "bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30"}`}
+        >
+          {copied === "hiddify" ? "Скопировано!" : "Копировать ссылку"}
+        </button>
+      </Card>
+
+      <Card title="Clash / Mihomo">
+        <p className="text-sm text-gray-400 mb-3">Добавь в раздел proxies конфига Clash</p>
+        <pre className="bg-black/40 rounded-lg p-4 font-mono text-xs text-cyan-400 overflow-x-auto whitespace-pre">{clashConfig}</pre>
+        <button
+          onClick={() => copyToClipboard(clashConfig, "clash")}
+          className={`mt-3 px-4 py-2 rounded-lg text-sm transition-colors ${copied === "clash" ? "bg-emerald-500 text-white" : "bg-cyan-500/20 text-cyan-400 hover:bg-cyan-500/30"}`}
+        >
+          {copied === "clash" ? "Скопировано!" : "Копировать конфиг"}
+        </button>
+      </Card>
+
+      <Card title="Xray Server Config">
+        <p className="text-sm text-gray-400 mb-3">Сохрани как <code className="text-amber-400">/etc/xray/config.json</code> на сервере</p>
+        <pre className="bg-black/40 rounded-lg p-4 font-mono text-xs text-amber-400 overflow-x-auto whitespace-pre max-h-[300px]">{xrayConfig}</pre>
+        <button
+          onClick={() => copyToClipboard(xrayConfig, "xray")}
+          className={`mt-3 px-4 py-2 rounded-lg text-sm transition-colors ${copied === "xray" ? "bg-emerald-500 text-white" : "bg-amber-500/20 text-amber-400 hover:bg-amber-500/30"}`}
+        >
+          {copied === "xray" ? "Скопировано!" : "Копировать конфиг"}
+        </button>
+      </Card>
+
+      <Card title="Установка на сервер (одна команда)">
+        <p className="text-sm text-gray-400 mb-3">Запусти на сервере (Ubuntu/Debian). Установит Xray + Chameleon Proxy + TLS сертификат</p>
+        <div className="bg-black/40 rounded-lg p-4 space-y-3">
+          <div>
+            <p className="text-xs text-gray-500 mb-1">1. Скачай файлы на сервер:</p>
+            <code className="text-sm text-purple-400 break-all">scp chameleon-proxy.py install.sh root@{domain}:/tmp/</code>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500 mb-1">2. Запусти установку:</p>
+            <code className="text-sm text-purple-400 break-all">ssh root@{domain} "cd /tmp && bash install.sh {domain}"</code>
+          </div>
+        </div>
+        <div className="mt-4 p-3 bg-amber-500/10 rounded-lg border border-amber-500/20">
+          <p className="text-sm text-amber-400">Важно: перед установкой направь DNS-запись A домена <strong>{domain}</strong> на IP своего сервера. Порт 443 должен быть свободен.</p>
+        </div>
+      </Card>
+
+      <Card title="Как это работает">
+        <div className="grid grid-cols-5 gap-2 items-center text-center text-xs">
+          <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-400">
+            <div className="font-bold">Hiddify</div>
+            <div className="text-[10px] text-gray-500">VLESS клиент</div>
+          </div>
+          <div className="text-gray-600">→ TLS →</div>
+          <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
+            <div className="font-bold">Chameleon</div>
+            <div className="text-[10px] text-gray-500">Proxy :443</div>
+          </div>
+          <div className="text-gray-600">→ WS →</div>
+          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400">
+            <div className="font-bold">Xray</div>
+            <div className="text-[10px] text-gray-500">:10001</div>
+          </div>
+        </div>
+        <p className="text-xs text-gray-500 mt-3">DPI видит HTTPS к обычному сайту (блог). Chameleon Proxy добавляет padding + jitter + noise. Xray обрабатывает VLESS туннель.</p>
       </Card>
     </div>
   );
